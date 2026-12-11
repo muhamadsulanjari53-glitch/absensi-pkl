@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Absensi Harian PKL - Teknik Mekatronika</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 min-h-screen flex flex-col justify-between font-sans text-slate-800">
+
+  <!-- Header Branding -->
+  <header class="bg-[#0284C7] text-white shadow-md">
+    <div class="max-w-md mx-auto px-4 py-4 flex items-center gap-3">
+      <div class="w-10 h-10 rounded-full bg-white flex items-center justify-center font-bold text-[#0284C7] shrink-0">
+        SMK
+      </div>
+      <div>
+        <h1 id="appTitle" class="font-bold text-lg leading-tight">Sistem Presensi Harian PKL</h1>
+        <p id="schoolName" class="text-xs text-sky-100">SMK NEGERI TEMBARAK TEMANGGUNG</p>
+      </div>
+    </div>
+    <div class="h-1 bg-[#EAB308]"></div>
+  </header>
+
+  <!-- Konten Utama -->
+  <main class="max-w-md w-full mx-auto p-4 my-auto">
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+
+      <!-- Status GPS -->
+      <div id="gpsBox" class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs flex items-center justify-between">
+        <div>
+          <p class="font-semibold text-amber-800">Status Lokasi GPS:</p>
+          <p id="gpsText" class="text-amber-700 mt-0.5">Mencari titik koordinat satelit...</p>
+        </div>
+        <button type="button" onclick="ambilLokasi()" class="px-2.5 py-1.5 bg-amber-500 text-white rounded-lg font-medium hover:bg-amber-600">
+          Refresh
+        </button>
+      </div>
+
+      <!-- Form Data Murid -->
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">NIS Murid</label>
+          <input id="nis" type="text" placeholder="Contoh: 12345" class="w-full px-3 py-2 text-sm border rounded-lg focus:outline-none focus:border-[#0284C7]" required />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Kelas</label>
+          <input id="className" type="text" placeholder="XII Mekatronika A" class="w-full px-3 py-2 text-sm border rounded-lg focus:outline-none focus:border-[#0284C7]" required />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Lengkap Murid</label>
+        <input id="studentName" type="text" placeholder="Nama lengkap sesuai absen" class="w-full px-3 py-2 text-sm border rounded-lg focus:outline-none focus:border-[#0284C7]" required />
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Tempat PKL (DUDI)</label>
+          <input id="dudiName" type="text" placeholder="PT. / CV. / Bengkel..." class="w-full px-3 py-2 text-sm border rounded-lg focus:outline-none focus:border-[#0284C7]" required />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Jenis Absensi</label>
+          <select id="type" class="w-full px-3 py-2 text-sm border rounded-lg bg-white focus:outline-none focus:border-[#0284C7]">
+            <option value="MASUK">MASUK PKL</option>
+            <option value="PULANG">PULANG PKL</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Area Kamera Langsung -->
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Foto Bukti Kehadiran di Lokasi</label>
+        <div class="relative bg-slate-900 rounded-xl overflow-hidden aspect-[4/3] flex items-center justify-center">
+          <video id="video" autoplay playsinline class="w-full h-full object-cover"></video>
+          <canvas id="canvas" class="hidden w-full h-full object-cover"></canvas>
+        </div>
+        <div class="flex gap-2 mt-2">
+          <button type="button" id="btnCapture" onclick="ambilFoto()" class="flex-1 py-2 bg-slate-800 text-white text-xs font-semibold rounded-lg hover:bg-slate-700">
+            Ambil Foto Selfie
+          </button>
+          <button type="button" id="btnRetake" onclick="ulangFoto()" class="hidden flex-1 py-2 bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-300">
+            Foto Ulang
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Kegiatan / Catatan Singkat</label>
+        <input id="notes" type="text" placeholder="Contoh: Maintenance panel PLC / Hadir tepat waktu" class="w-full px-3 py-2 text-sm border rounded-lg focus:outline-none focus:border-[#0284C7]" />
+      </div>
+
+      <!-- Tombol Kirim -->
+      <button type="button" id="btnSubmit" onclick="kirimAbsensi()" class="w-full py-3 bg-[#16A34A] hover:bg-green-700 text-white font-bold text-sm rounded-xl shadow transition">
+        Kirim Absensi ke Google Drive
+      </button>
+
+      <p id="statusMsg" class="text-center text-xs font-medium hidden"></p>
+    </div>
+  </main>
+
+  <!-- Footer Branding -->
+  <footer class="text-center py-4 text-xs text-slate-500">
+    <p id="creatorText">Teknik Mekatronika - SMK Negeri Tembarak</p>
+  </footer>
+
+  <script>
+    let gasUrl = '';
+    let currentLat = null;
+    let currentLng = null;
+    let photoBase64 = null;
+    let streamObj = null;
+
+    // 1. Muat Konfigurasi Runtime dari config.json
+    async function initApp() {
+      try {
+        const res = await fetch('./config.json');
+        const cfg = await res.json();
+        gasUrl = cfg.gasWebAppUrl;
+        if (cfg.schoolName) document.getElementById('schoolName').innerText = cfg.schoolName;
+        if (cfg.appTitle) document.getElementById('appTitle').innerText = cfg.appTitle;
+        if (cfg.creator) document.getElementById('creatorText').innerText = cfg.creator;
+      } catch (e) {
+        alert('Gagal memuat config.json');
+      }
+      nyalakanKamera();
+      ambilLokasi();
+    }
+
+    // 2. Aktifkan Kamera HP
+    async function nyalakanKamera() {
+      try {
+        streamObj = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 540 } },
+          audio: false
+        });
+        document.getElementById('video').srcObject = streamObj;
+      } catch (err) {
+        alert('Izin kamera ditolak atau tidak tersedia. Pastikan membuka lewat HTTPS.');
+      }
+    }
+
+    // 3. Ambil Koordinat GPS HP
+    function ambilLokasi() {
+      const gpsText = document.getElementById('gpsText');
+      const gpsBox = document.getElementById('gpsBox');
+      gpsText.innerText = 'Mengunci titik GPS...';
+
+      if (!navigator.geolocation) {
+        gpsText.innerText = 'Browser tidak mendukung GPS.';
+        return;
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          currentLat = pos.coords.latitude;
+          currentLng = pos.coords.longitude;
+          gpsBox.className = 'p-3 rounded-xl bg-green-50 border border-green-200 text-xs flex items-center justify-between';
+          gpsText.className = 'text-green-700 mt-0.5 font-mono';
+          gpsText.innerText = `${currentLat.toFixed(6)}, ${currentLng.toFixed(6)} (Akurasi ±${Math.round(pos.coords.accuracy)}m)`;
+        },
+        (err) => {
+          gpsText.innerText = 'Gagal membaca GPS. Aktifkan Lokasi/GPS di HP Anda.';
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    // 4. Jepret Foto + Tempel Watermark Koordinat & Waktu
+    function ambilFoto() {
+      if (!currentLat || !currentLng) {
+        alert('Tunggu hingga titik koordinat GPS terkunci terlebih dahulu!');
+        return;
+      }
+      const video = document.getElementById('video');
+      const canvas = document.getElementById('canvas');
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      const ctx = canvas.getContext('2d');
+
+      // Gambar frame kamera
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      // Kotak Watermark Biru Langit (#0284C7)
+      const barH = 95;
+      ctx.fillStyle = 'rgba(2, 132, 199, 0.85)';
+      ctx.fillRect(0, canvas.height - barH, canvas.width, barH);
+
+      const nama = document.getElementById('studentName').value || 'Murid PKL';
+      const nis = document.getElementById('nis').value || '-';
+      const dudi = document.getElementById('dudiName').value || 'Lokasi PKL';
+      const tipe = document.getElementById('type').value;
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText(`${nama} (${nis}) - ${tipe}`, 14, canvas.height - 68);
+
+      ctx.fillStyle = '#FEF08A';
+      ctx.font = '13px sans-serif';
+      ctx.fillText(`DUDI: ${dudi}`, 14, canvas.height - 46);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '12px monospace';
+      ctx.fillText(`GPS: ${currentLat.toFixed(6)}, ${currentLng.toFixed(6)} | ${new Date().toLocaleString('id-ID')}`, 14, canvas.height - 24);
+      ctx.fillText(`Teknik Mekatronika - SMK Negeri Tembarak`, 14, canvas.height - 8);
+
+      // Simpan hasil kompresi JPEG 75%
+      photoBase64 = canvas.toDataURL('image/jpeg', 0.75);
+
+      video.classList.add('hidden');
+      canvas.classList.remove('hidden');
+      document.getElementById('btnCapture').classList.add('hidden');
+      document.getElementById('btnRetake').classList.remove('hidden');
+    }
+
+    function ulangFoto() {
+      photoBase64 = null;
+      document.getElementById('video').classList.remove('hidden');
+      document.getElementById('canvas').classList.add('hidden');
+      document.getElementById('btnCapture').classList.remove('hidden');
+      document.getElementById('btnRetake').classList.add('hidden');
+    }
+
+    // 5. Kirim Payload ke Google Apps Script (Drive + Sheets)
+    async function kirimAbsensi() {
+      const nis = document.getElementById('nis').value.trim();
+      const studentName = document.getElementById('studentName').value.trim();
+      const className = document.getElementById('className').value.trim();
+      const dudiName = document.getElementById('dudiName').value.trim();
+      const type = document.getElementById('type').value;
+      const notes = document.getElementById('notes').value.trim();
+
+      if (!nis || !studentName || !className || !dudiName) {
+        alert('Lengkapi NIS, Nama, Kelas, dan Nama DUDI terlebih dahulu!');
+        return;
+      }
+      if (!photoBase64) {
+        alert('Silakan ambil foto bukti kehadiran terlebih dahulu!');
+        return;
+      }
+
+      const btn = document.getElementById('btnSubmit');
+      const statusMsg = document.getElementById('statusMsg');
+      btn.disabled = true;
+      btn.innerText = 'Mengunggah Foto ke Google Drive...';
+      statusMsg.classList.add('hidden');
+
+      try {
+        const res = await fetch(gasUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            nis, studentName, className, dudiName, type,
+            lat: currentLat, lng: currentLng, notes, photoBase64
+          })
+        });
+        const result = await res.json();
+
+        if (result.status === 'success') {
+          statusMsg.className = 'text-center text-xs font-semibold text-green-600 block';
+          statusMsg.innerText = 'Berhasil! Foto & lokasi absensi tersimpan di Google Drive.';
+          ulangFoto();
+        } else {
+          throw new Error(result.message);
+        }
+      } catch (err) {
+        statusMsg.className = 'text-center text-xs font-semibold text-red-600 block';
+        statusMsg.innerText = 'Gagal mengirim: ' + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Kirim Absensi ke Google Drive';
+      }
+    }
+
+    window.onload = initApp;
+  </script>
+</body>
+</html>
